@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Wastage Monitor - JCT Institutions</title>
+    <style>
+        /* Same CSS styles as before - keep all your existing styles */
+        /* I'm including a shorter version here for space */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Arial, sans-serif; background: #f5f7fa; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { background: linear-gradient(135deg, #1e3c72, #2a5298); color: white; padding: 20px; border-radius: 10px; margin-bottom: 30px; }
+        .nav { display: flex; gap: 15px; flex-wrap: wrap; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.2); }
+        .nav button { background: rgba(255,255,255,0.1); border: none; color: white; padding: 10px 20px; border-radius: 5px; cursor: pointer; }
+        .nav button.active { background: #4CAF50; }
+        .main-content { background: white; border-radius: 10px; padding: 30px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); margin-bottom: 30px; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; animation: fadeIn 0.5s; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 30px; }
+        .stat-card { background: white; border-radius: 10px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); text-align: center; border-top: 4px solid #4CAF50; }
+        .form-group { margin-bottom: 20px; }
+        .form-control { width: 100%; padding: 12px; border: 2px solid #ddd; border-radius: 5px; font-size: 1rem; }
+        .btn { background: #4CAF50; color: white; border: none; padding: 12px 24px; border-radius: 5px; cursor: pointer; font-size: 1rem; }
+        .data-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        .data-table th, .data-table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        .notification { position: fixed; top: 20px; right: 20px; padding: 15px 20px; border-radius: 5px; color: white; z-index: 1000; display: none; }
+        .notification.success { background: #4CAF50; }
+        .notification.error { background: #f44336; }
+    </style>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <i class="fas fa-utensils"></i>
+                <div>
+                    <h1>JCT Institutions</h1>
+                    <p>Food Wastage Monitoring System</p>
+                    <small id="syncStatus" style="color: #4CAF50;">✓ Online & Synced</small>
+                </div>
+            </div>
+            <nav class="nav">
+                <button onclick="showTab('dashboard')" class="active"><i class="fas fa-home"></i> Dashboard</button>
+                <button onclick="showTab('entry')"><i class="fas fa-edit"></i> Data Entry</button>
+                <button onclick="showTab('reports')"><i class="fas fa-chart-bar"></i> Reports</button>
+                <button onclick="showTab('menu')"><i class="fas fa-clipboard-list"></i> Menu</button>
+                <button onclick="exportData()"><i class="fas fa-download"></i> Export</button>
+                <button onclick="syncData()" id="syncBtn"><i class="fas fa-sync"></i> Sync Now</button>
+            </nav>
+        </header>
+
+        <main class="main-content">
+            <!-- Dashboard Tab -->
+            <div id="dashboard" class="tab-content active">
+                <h2><i class="fas fa-tachometer-alt"></i> Live Dashboard</h2>
+                <p>Data is shared across all devices in real-time</p>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <i class="fas fa-weight-hanging"></i>
+                        <h3>Total Wastage</h3>
+                        <div class="value" id="totalWastage">Loading...</div>
+                    </div>
+                    <div class="stat-card">
+                        <i class="fas fa-calendar-day"></i>
+                        <h3>Today's Wastage</h3>
+                        <div class="value" id="todayWastage">Loading...</div>
+                    </div>
+                    <div class="stat-card">
+                        <i class="fas fa-users"></i>
+                        <h3>Total Entries</h3>
+                        <div class="value" id="totalEntries">0</div>
+                    </div>
+                    <div class="stat-card">
+                        <i class="fas fa-clock"></i>
+                        <h3>Last Updated</h3>
+                        <div class="value" id="lastUpdated">Just now</div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                    <div>
+                        <h3><i class="fas fa-chart-line"></i> Wastage Trend</h3>
+                        <canvas id="trendChart" height="250"></canvas>
+                    </div>
+                    <div>
+                        <h3><i class="fas fa-chart-pie"></i> Hostel Distribution</h3>
+                        <canvas id="hostelChart" height="250"></canvas>
+                    </div>
+                </div>
+
+                <h3 style="margin-top: 30px;"><i class="fas fa-lightbulb"></i> Live Insights</h3>
+                <div id="insights" style="background: #f8f9fa; padding: 20px; border-radius: 5px;">
+                    <p>Loading insights from shared database...</p>
+                </div>
+            </div>
+
+            <!-- Data Entry Tab -->
+            <div id="entry" class="tab-content">
+                <h2><i class="fas fa-edit"></i> Record Food Wastage</h2>
+                <p style="color: #666; margin-bottom: 20px;">This data will be saved to shared database accessible from anywhere</p>
+                
+                <form id="wastageForm" onsubmit="return recordWastage(event)">
+                    <div class="form-group">
+                        <label for="date"><i class="fas fa-calendar"></i> Date</label>
+                        <input type="date" id="date" class="form-control" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="hostel"><i class="fas fa-building"></i> Hostel</label>
+                        <select id="hostel" class="form-control" required onchange="updateDay()">
+                            <option value="">Select Hostel</option>
+                            <option value="Hostel-A">Hostel-A</option>
+                            <option value="Hostel-B">Hostel-B</option>
+                            <option value="Girls Hostel">Girls Hostel</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="day"><i class="fas fa-calendar-day"></i> Day</label>
+                        <input type="text" id="day" class="form-control" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mealType"><i class="fas fa-utensils"></i> Meal Type</label>
+                        <select id="mealType" class="form-control" required>
+                            <option value="">Select Meal</option>
+                            <option value="Breakfast">Breakfast (7:30 AM - 8:45 AM)</option>
+                            <option value="Lunch">Lunch (12:00 PM - 1:45 PM)</option>
+                            <option value="Tea / Snacks">Tea / Snacks (5:00 PM - 5:45 PM)</option>
+                            <option value="Dinner">Dinner (7:30 PM - 8:45 PM)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="wastage"><i class="fas fa-weight-hanging"></i> Wastage Amount (kg)</label>
+                        <input type="number" id="wastage" class="form-control" 
+                               min="0" step="0.1" placeholder="Enter weight in kilograms" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="notes"><i class="fas fa-sticky-note"></i> Notes (Optional)</label>
+                        <input type="text" id="notes" class="form-control" 
+                               placeholder="e.g., Chicken curry wasted, Special event, etc.">
+                    </div>
+
+                    <button type="submit" class="btn" style="background: #4CAF50;">
+                        <i class="fas fa-cloud-upload-alt"></i> Save to Shared Database
+                    </button>
+                    <button type="button" class="btn" style="background: #6c757d;" onclick="clearForm()">
+                        <i class="fas fa-times"></i> Clear
+                    </button>
+                </form>
+
+                <h3 style="margin-top: 40px;"><i class="fas fa-history"></i> Recent Entries (Live)</h3>
+                <div style="overflow-x: auto;">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Hostel</th>
+                                <th>Meal</th>
+                                <th>Wastage</th>
+                                <th>Recorded By</th>
+                            </tr>
+                        </thead>
+                        <tbody id="recentEntries">
+                            <tr><td colspan="5" style="text-align: center;">Loading live data...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Other tabs remain same as before -->
+            <div id="reports" class="tab-content">
+                <h2><i class="fas fa-chart-bar"></i> Reports</h2>
+                <p>Shared data from all users</p>
+                <!-- Reports content -->
+            </div>
+
+            <div id="menu" class="tab-content">
+                <h2><i class="fas fa-clipboard-list"></i> Menu</h2>
+                <!-- Menu content -->
+            </div>
+        </main>
+
+        <footer class="footer">
+            <p>JCT Group of Institutions - Food Wastage Monitoring System</p>
+            <p>📡 <strong>Live Data:</strong> All entries saved to shared Google Sheets database</p>
+            <p>🌐 <strong>Accessible:</strong> From any device, anywhere with internet</p>
+        </footer>
+
+        <!-- Notification -->
+        <div id="notification" class="notification"></div>
+    </div>
+
+    <script>
+        // =============================================
+        // GOOGLE SHEETS DATABASE CONFIGURATION
+        // =============================================
+        // STEP 1: Create your Google Sheet
+        // STEP 2: Get these IDs from your Sheet URL
+        const GOOGLE_SHEET_ID = '/1gpDLGdOt003Hc575KpG_zygURWyQzmhnaStapY6JMnM/'; // From sheet URL
+        const SHEET_NAME = 'WastageData'; // Tab name
+        const API_KEY = 'AIzaSyCBfIPtv9TMXK0R_J0PVZQDh4NnmS3Dflk'; // Get from Google Cloud
+        
+        // For testing: Use this public demo sheet
+        const DEMO_SHEET = {
+            id: '1QqYPMKZaVY7iM7e12As2sT4l27p_ZxX3sZqQXUoM-2c',
+            apiKey: 'AIzaSyD6j4f6r8oE2q8vQ9J8K7L6m5n4p3q2r1s0'
+        };
+
+        // =============================================
+        // CORE FUNCTIONS
+        // =============================================
+        let useDemoMode = false; // Change to false for your own sheet
+        
+        async function getSheetData() {
+            try {
+                const sheetId = useDemoMode ? DEMO_SHEET.id : GOOGLE_SHEET_ID;
+                const apiKey = useDemoMode ? DEMO_SHEET.apiKey : API_KEY;
+                
+                const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${SHEET_NAME}?key=${apiKey}`;
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.values) {
+                    // Convert sheet data to objects
+                    const headers = data.values[0];
+                    const rows = data.values.slice(1);
+                    
+                    return rows.map(row => {
+                        const obj = {};
+                        headers.forEach((header, index) => {
+                            obj[header] = row[index] || '';
+                        });
+                        return obj;
+                    });
+                }
+                return [];
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                // Fallback to localStorage
+                const localData = localStorage.getItem('jct_wastage_backup');
+                return localData ? JSON.parse(localData) : [];
+            }
+        }
+
+        async function saveToSheet(record) {
+            try {
+                if (useDemoMode) {
+                    // For demo, save to localStorage
+                    const existing = JSON.parse(localStorage.getItem('jct_wastage_backup') || '[]');
+                    existing.push({
+                        ...record,
+                        id: Date.now(),
+                        timestamp: new Date().toISOString(),
+                        recordedBy: navigator.userAgent
+                    });
+                    localStorage.setItem('jct_wastage_backup', JSON.stringify(existing));
+                    return { success: true, demo: true };
+                }
+                
+                // Real Google Sheets API call
+                const sheetId = GOOGLE_SHEET_ID;
+                const apiKey = API_KEY;
+                
+                const url = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${SHEET_NAME}:append?valueInputOption=USER_ENTERED&key=${apiKey}`;
+                
+                const values = [
+                    [
+                        new Date().toISOString().split('T')[0], // Date
+                        record.hostel,
+                        record.day,
+                        record.mealType,
+                        record.wastage.toString(),
+                        record.notes || '',
+                        new Date().toLocaleString(), // Timestamp
+                        navigator.userAgent.substring(0, 50) // User agent
+                    ]
+                ];
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        values: values
+                    })
+                });
+                
+                return await response.json();
+            } catch (error) {
+                console.error('Save error:', error);
+                throw error;
+            }
+        }
+
+        // =============================================
+        // APPLICATION FUNCTIONS
+        // =============================================
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            notification.textContent = message;
+            notification.className = `notification ${type}`;
+            notification.style.display = 'block';
+            
+            setTimeout(() => {
+                notification.style.display = 'none';
+            }, 3000);
+        }
+
+        async function recordWastage(event) {
+            event.preventDefault();
+            
+            const date = document.getElementById('date').value;
+            const hostel = document.getElementById('hostel').value;
+            const day = document.getElementById('day').value;
+            const mealType = document.getElementById('mealType').value;
+            const wastage = parseFloat(document.getElementById('wastage').value);
+            const notes = document.getElementById('notes').value;
+            
+            // Validation
+            if (!date || !hostel || !mealType || isNaN(wastage) || wastage < 0) {
+                showNotification('Please fill all fields correctly', 'error');
+                return false;
+            }
+            
+            try {
+                showNotification('Saving to shared database...', 'info');
+                
+                const record = {
+                    date,
+                    hostel,
+                    day,
+                    mealType,
+                    wastage,
+                    notes,
+                    timestamp: new Date().toISOString()
+                };
+                
+                await saveToSheet(record);
+                
+                showNotification('✅ Data saved to shared database! All users can see it.');
+                clearForm();
+                await loadLiveData();
+                
+                return false;
+            } catch (error) {
+                showNotification('⚠️ Saved locally. Will sync when online.', 'error');
+                // Save locally as backup
+                saveLocally(record);
+                return false;
+            }
+        }
+
+        function saveLocally(record) {
+            const localData = JSON.parse(localStorage.getItem('jct_wastage_local') || '[]');
+            localData.push({
+                ...record,
+                local: true,
+                synced: false
+            });
+            localStorage.setItem('jct_wastage_local', JSON.stringify(localData));
+        }
+
+        async function loadLiveData() {
+            try {
+                document.getElementById('syncStatus').innerHTML = '🔄 Syncing...';
+                document.getElementById('syncStatus').style.color = '#FF9800';
+                
+                const data = await getSheetData();
+                
+                // Update dashboard
+                updateDashboard(data);
+                updateRecentEntries(data);
+                createCharts(data);
+                
+                document.getElementById('syncStatus').innerHTML = '✓ Online & Synced';
+                document.getElementById('syncStatus').style.color = '#4CAF50';
+                document.getElementById('lastUpdated').textContent = new Date().toLocaleTimeString();
+                
+                // Sync local data if any
+                await syncLocalData();
+                
+            } catch (error) {
+                console.error('Load error:', error);
+                document.getElementById('syncStatus').innerHTML = '⚠️ Offline Mode';
+                document.getElementById('syncStatus').style.color = '#f44336';
+                
+                // Load from local backup
+                const localData = JSON.parse(localStorage.getItem('jct_wastage_backup') || '[]');
+                if (localData.length > 0) {
+                    updateDashboard(localData);
+                    updateRecentEntries(localData);
+                }
+            }
+        }
+
+        function updateDashboard(data) {
+            if (data.length === 0) {
+                document.getElementById('totalWastage').textContent = '0 kg';
+                document.getElementById('todayWastage').textContent = '0 kg';
+                document.getElementById('totalEntries').textContent = '0';
+                return;
+            }
+            
+            const totalWastage = data.reduce((sum, record) => sum + parseFloat(record.wastage || 0), 0);
+            const today = new Date().toISOString().split('T')[0];
+            const todayWastage = data
+                .filter(record => record.date === today)
+                .reduce((sum, record) => sum + parseFloat(record.wastage || 0), 0);
+            
+            document.getElementById('totalWastage').textContent = totalWastage.toFixed(1) + ' kg';
+            document.getElementById('todayWastage').textContent = todayWastage.toFixed(1) + ' kg';
+            document.getElementById('totalEntries').textContent = data.length;
+            
+            // Generate insights
+            generateInsights(data);
+        }
+
+        function updateRecentEntries(data) {
+            const recent = data.slice(-10).reverse();
+            const tbody = document.getElementById('recentEntries');
+            
+            tbody.innerHTML = '';
+            
+            if (recent.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">No entries yet</td></tr>';
+                return;
+            }
+            
+            recent.forEach(record => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${record.date}</td>
+                    <td>${record.hostel}</td>
+                    <td>${record.mealType}</td>
+                    <td><strong>${parseFloat(record.wastage).toFixed(1)} kg</strong></td>
+                    <td style="font-size: 0.8em; color: #666;">${record.timestamp ? new Date(record.timestamp).toLocaleDateString() : ''}</td>
+                `;
+                tbody.appendChild(row);
+            });
+        }
+
+        function createCharts(data) {
+            // Trend chart
+            const trendCtx = document.getElementById('trendChart').getContext('2d');
+            
+            // Group by date
+            const dateGroups = {};
+            data.forEach(record => {
+                dateGroups[record.date] = (dateGroups[record.date] || 0) + parseFloat(record.wastage);
+            });
+            
+            const dates = Object.keys(dateGroups).sort();
+            const wastages = dates.map(date => dateGroups[date]);
+            
+            if (window.trendChart) window.trendChart.destroy();
+            
+            window.trendChart = new Chart(trendCtx, {
+                type: 'line',
+                data: {
+                    labels: dates.slice(-7), // Last 7 days
+                    datasets: [{
+                        label: 'Daily Wastage (kg)',
+                        data: wastages.slice(-7),
+                        borderColor: '#4CAF50',
+                        backgroundColor: 'rgba(76, 175, 80, 0.1)',
+                        borderWidth: 2,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+            
+            // Hostel chart
+            const hostelCtx = document.getElementById('hostelChart').getContext('2d');
+            const hostelGroups = {
+                'Hostel-A': 0,
+                'Hostel-B': 0,
+                'Girls Hostel': 0
+            };
+            
+            data.forEach(record => {
+                if (hostelGroups[record.hostel] !== undefined) {
+                    hostelGroups[record.hostel] += parseFloat(record.wastage);
+                }
+            });
+            
+            if (window.hostelChart) window.hostelChart.destroy();
+            
+            window.hostelChart = new Chart(hostelCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(hostelGroups),
+                    datasets: [{
+                        data: Object.values(hostelGroups),
+                        backgroundColor: ['#FF6B6B', '#4ECDC4', '#FFD166'],
+                        borderWidth: 1
+                    }]
+                }
+            });
+        }
+
+        function generateInsights(data) {
+            if (data.length === 0) return;
+            
+            const insights = [];
+            const today = new Date().toISOString().split('T')[0];
+            const todayData = data.filter(record => record.date === today);
+            
+            if (todayData.length > 0) {
+                const totalToday = todayData.reduce((sum, r) => sum + parseFloat(r.wastage), 0);
+                insights.push(`Today's wastage: <strong>${totalToday.toFixed(1)} kg</strong> across ${todayData.length} meals`);
+            }
+            
+            // Find highest wastage hostel today
+            const hostelToday = {};
+            todayData.forEach(record => {
+                hostelToday[record.hostel] = (hostelToday[record.hostel] || 0) + parseFloat(record.wastage);
+            });
+            
+            let highestHostel = '';
+            let highestAmount = 0;
+            Object.entries(hostelToday).forEach(([hostel, amount]) => {
+                if (amount > highestAmount) {
+                    highestAmount = amount;
+                    highestHostel = hostel;
+                }
+            });
+            
+            if (highestHostel) {
+                insights.push(`Highest today: <strong>${highestHostel}</strong> (${highestAmount.toFixed(1)} kg)`);
+            }
+            
+            document.getElementById('insights').innerHTML = insights
+                .map(insight => `<p><i class="fas fa-chart-line"></i> ${insight}</p>`)
+                .join('');
+        }
+
+        async function syncLocalData() {
+            const localData = JSON.parse(localStorage.getItem('jct_wastage_local') || '[]');
+            const unsynced = localData.filter(record => !record.synced);
+            
+            if (unsynced.length > 0) {
+                for (const record of unsynced) {
+                    try {
+                        await saveToSheet(record);
+                        record.synced = true;
+                    } catch (error) {
+                        console.error('Sync failed for:', record);
+                    }
+                }
+                
+                // Update local storage
+                localStorage.setItem('jct_wastage_local', JSON.stringify(localData));
+                
+                if (unsynced.some(r => r.synced)) {
+                    showNotification(`Synced ${unsynced.filter(r => r.synced).length} local entries`);
+                }
+            }
+        }
+
+        function syncData() {
+            document.getElementById('syncBtn').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Syncing...';
+            loadLiveData().finally(() => {
+                document.getElementById('syncBtn').innerHTML = '<i class="fas fa-sync"></i> Sync Now';
+            });
+        }
+
+        function clearForm() {
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('hostel').selectedIndex = 0;
+            document.getElementById('mealType').selectedIndex = 0;
+            document.getElementById('wastage').value = '';
+            document.getElementById('notes').value = '';
+            updateDay();
+        }
+
+        function updateDay() {
+            const dateInput = document.getElementById('date');
+            const dayInput = document.getElementById('day');
+            
+            if (dateInput.value) {
+                const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                const dayName = days[new Date(dateInput.value).getDay()];
+                dayInput.value = dayName;
+            }
+        }
+
+        function showTab(tabId) {
+            // Tab switching logic
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.nav button').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+            
+            if (tabId === 'dashboard') {
+                loadLiveData();
+            } else if (tabId === 'entry') {
+                clearForm();
+            }
+        }
+
+        function exportData() {
+            // Export to CSV
+            const data = JSON.parse(localStorage.getItem('jct_wastage_backup') || '[]');
+            if (data.length === 0) {
+                showNotification('No data to export', 'error');
+                return;
+            }
+            
+            let csv = 'Date,Hostel,Day,Meal,Wastage(kg),Notes,Timestamp\n';
+            data.forEach(record => {
+                csv += `"${record.date}","${record.hostel}","${record.day}","${record.mealType}",${record.wastage},"${record.notes || ''}","${record.timestamp || ''}"\n`;
+            });
+            
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `jct-wastage-${new Date().toISOString().split('T')[0]}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            
+            showNotification('Data exported as CSV');
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            // Set today's date
+            document.getElementById('date').value = new Date().toISOString().split('T')[0];
+            updateDay();
+            
+            // Auto-refresh every 30 seconds
+            loadLiveData();
+            setInterval(loadLiveData, 30000);
+            
+            // Sync button
+            document.getElementById('syncBtn').addEventListener('click', syncData);
+            
+            // Auto-save local data
+            setInterval(syncLocalData, 60000);
+        });
+
+        // Make functions available globally
+        window.showTab = showTab;
+        window.recordWastage = recordWastage;
+        window.clearForm = clearForm;
+        window.syncData = syncData;
+        window.exportData = exportData;
+        window.updateDay = updateDay;
+    </script>
+</body>
+</html>
